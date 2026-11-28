@@ -365,6 +365,37 @@ class CmdHandler:
 CMD = None
 
 
+def _write_secret_file(path, data):
+    """Write secret key material atomically with owner-only permissions.
+
+    Never leaves the key readable by other users (0600), and never leaves a
+    partially-written file visible: the key is written to a temporary file in
+    the same directory, chmodded, then atomically moved into place.
+    """
+    import tempfile
+    tmpfd, tmppath = tempfile.mkstemp(
+        prefix=".sk.", dir=os.path.dirname(path) or ".", text=False
+    )
+    try:
+        os.write(tmpfd, data)
+        os.close(tmpfd)
+        tmpfd = -1
+        os.chmod(tmppath, 0o600)
+        os.replace(tmppath, path)
+        tmppath = None
+    finally:
+        if tmpfd != -1:
+            try:
+                os.close(tmpfd)
+            except Exception:
+                pass
+        if tmppath and os.path.exists(tmppath):
+            try:
+                os.unlink(tmppath)
+            except Exception:
+                pass
+
+
 def cmd_keygen(args):
     h = CmdHandler(args)
     h._banner()
@@ -395,26 +426,7 @@ def cmd_keygen(args):
         sk_path = args.output + exts[1]
         with open(pk_path, "wb") as f:
             f.write(pk)
-        import tempfile
-        tmpfd, tmppath = tempfile.mkstemp(prefix='.sk.', dir=os.path.dirname(sk_path) or '.', text=False)
-        try:
-            os.write(tmpfd, sk)
-            os.close(tmpfd)
-            tmpfd = -1
-            os.chmod(tmppath, 0o600)
-            os.replace(tmppath, sk_path)
-            tmppath = None
-        finally:
-            if tmpfd != -1:
-                try:
-                    os.close(tmpfd)
-                except Exception:
-                    pass
-            if tmppath and os.path.exists(tmppath):
-                try:
-                    os.unlink(tmppath)
-                except Exception:
-                    pass
+        _write_secret_file(sk_path, sk)
         h._ok(f"Public key:  {pk_path} ({len(pk)} bytes)")
         h._ok(f"Secret key:  {sk_path} ({len(sk)} bytes)")
     else:
@@ -1349,8 +1361,7 @@ def cmd_slhsign(args):
             if args.output:
                 with open(args.output + ".slh.pk", "wb") as f:
                     f.write(pk)
-                with open(args.output + ".slh.sk", "wb") as f:
-                    f.write(sk)
+                _write_secret_file(args.output + ".slh.sk", sk)
                 h._ok(f"SLH-DSA PK: {args.output}.slh.pk ({len(pk)} bytes)")
                 h._ok(f"SLH-DSA SK: {args.output}.slh.sk ({len(sk)} bytes)")
             else:
@@ -1370,14 +1381,24 @@ def cmd_slhsign(args):
             sk = f.read()
         with open(args.file, "rb") as f:
             data = f.read()
-        sig, pk = Inf1delSLH.sign(sk, data, variant, recipe)
+        # The public key written alongside the signature must come from an
+        # explicit, trusted source (the .slh.pk file from --generate), never
+        # from material derived from the secret key.
+        pk = None
+        if args.pubkey:
+            with open(args.pubkey, "rb") as f:
+                pk = f.read()
+        sig, _pk = Inf1delSLH.sign(sk, data, variant, recipe, public_key=pk)
         if args.output:
             with open(args.output, "wb") as f:
                 f.write(sig)
             h._ok(f"Signature: {args.output} ({len(sig)} bytes)")
-            with open(args.output + ".pub", "wb") as f:
-                f.write(pk)
-            h._ok(f"Public key: {args.output}.pub ({len(pk)} bytes)")
+            if pk is not None:
+                with open(args.output + ".pub", "wb") as f:
+                    f.write(pk)
+                h._ok(f"Public key: {args.output}.pub ({len(pk)} bytes)")
+            else:
+                h._info("No --pubkey given; skipping companion .pub file")
         else:
             _out(f"\n  Signature ({len(sig)} bytes):", style="bold")
             _out(_hexdump(sig))
@@ -1593,6 +1614,7 @@ Examples:
     p = sub.add_parser("slh-sign", help="SLH-DSA (SPHINCS+) sign with 1nf1D3L domain separation")
     p.add_argument("file", nargs="?", help="File to sign")
     p.add_argument("--sk", help="Secret key file")
+    p.add_argument("--pubkey", help="Public key file (.slh.pk); written as <output>.pub")
     p.add_argument("--variant", default="slh_dsa_sha2_256f_simple", help="SLH-DSA variant")
     p.add_argument("--generate", action="store_true", help="Generate SLH-DSA keypair")
     p.add_argument("-o", "--output", help="Output prefix/file")

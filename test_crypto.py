@@ -383,6 +383,18 @@ class TestInf1delSLH(unittest.TestCase):
         sig, pk_out = self.Inf1delSLH.sign(sk, msg, "slh_dsa_sha2_256f_simple")
         self.assertTrue(self.Inf1delSLH.verify(pk_out, msg, sig, "slh_dsa_sha2_256f_simple"))
 
+    def test_1nf1del_slh_explicit_public_key(self):
+        """Test that sign() honors an explicitly supplied public key."""
+        pk, sk = self.Inf1delSLH.keygen("slh_dsa_sha2_256f_simple")
+        msg = b"explicit public key test"
+        sig, pk_out = self.Inf1delSLH.sign(
+            sk, msg, "slh_dsa_sha2_256f_simple", public_key=pk
+        )
+        self.assertEqual(pk_out, pk)
+        self.assertTrue(
+            self.Inf1delSLH.verify(pk, msg, sig, "slh_dsa_sha2_256f_simple")
+        )
+
     def test_1nf1del_slh_all_sha2_variants(self):
         """Test all SHA2-based 1nf1D3L SLH-DSA variants."""
         sha2_variants = [v for v in self.all_variants if v.startswith("slh_dsa_sha2_")]

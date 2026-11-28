@@ -751,10 +751,21 @@ class Inf1delSLH:
 
     @classmethod
     def sign(cls, secret_key: bytes, message: bytes,
-             variant: str = "slh_dsa_sha2_256f_simple", recipe: str = "espresso") -> tuple[bytes, bytes]:
+             variant: str = "slh_dsa_sha2_256f_simple", recipe: str = "espresso",
+             public_key: bytes | None = None) -> tuple[bytes, bytes | None]:
         """Sign a message with 1nf1D3L domain separation.
 
         Prepends domain tag to message before signing. Returns (signature, public_key).
+
+        pqcrypto SPHINCS+ modules return only the detached signature. The public
+        key is therefore taken from ``public_key`` when the caller supplies it
+        (e.g. the ``.slh.pk`` file produced by ``keygen``); this is the only
+        source of public key material that should ever be persisted by callers.
+        When the caller provides no public key and the backend returns none, the
+        key is recovered from the standard SLH-DSA secret key layout
+        (SK = domain prefix || SK.seed || SK.prf || PK.seed || PK.root, where the
+        trailing PK.seed || PK.root is the public key itself) purely for
+        in-memory roundtrip convenience.
         """
         inst = cls(variant, recipe)
         mod = inst._load_mod()
@@ -767,6 +778,8 @@ class Inf1delSLH:
 
         if isinstance(result, tuple):
             sig, pk = result
+        elif public_key is not None:
+            sig, pk = result, public_key
         else:
             sig = result
             pk = sk[len(sk) // 2:]
