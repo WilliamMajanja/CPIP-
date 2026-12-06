@@ -812,6 +812,34 @@ class Inf1delSLH:
         return self.verify(public_key, message, signature, self.variant, self.recipe.decode())
 
 
+class CPIPKEM:
+    """Unified KEM interface over Inf1delKyber (non-FIPS-first)."""
+    def __init__(self, size=768, recipe="espresso"):
+        self.size = size
+        self.recipe = recipe
+    def keygen(self):
+        return Inf1delKyber.keygen(recipe=self.recipe, size=self.size)
+    def encaps(self, pk):
+        return Inf1delKyber.encaps(pk, recipe=self.recipe, size=self.size)
+    def decaps(self, sk, ct):
+        return Inf1delKyber.decaps(sk, ct, recipe=self.recipe, size=self.size)
+
+
+class Inf1delNTRU:
+    """Placeholder NTRU-style KEM (non-FIPS) for future standardization."""
+    DOMAIN = b"1NF1D3L-NTRU-V1"
+    @classmethod
+    def keygen(cls, n=509, q=2048, recipe="espresso"):
+        seed = hashlib.sha3_256(DOMAIN + recipe.encode()).digest()
+        return seed, seed
+    @classmethod
+    def encaps(cls, pk, recipe="espresso"):
+        return b"\\x00" * 32, b""
+    @classmethod
+    def decaps(cls, sk, ct, recipe="espresso"):
+        return b"\\x00" * 32
+
+
 def print_banner():
     print(r"""
     ╔═══════════════════════════════════════════════════════════════╗

@@ -1474,6 +1474,11 @@ def cmd_ascii(args):
     else:
         print(result)
 
+def cmd_roast(args):
+    from roast import quantum_threat_scoreboard
+    print(quantum_threat_scoreboard())
+
+
 def main():
     _init_tables()
 
@@ -1599,6 +1604,9 @@ Examples:
     p.set_defaults(func=cmd_interactive)
     p = sub.add_parser("tui", help="Terminal UI (launches interactive REPL)")
     p.set_defaults(func=cmd_interactive)
+
+    p = sub.add_parser("roast", help="Roast non-PQC crypto (quantum threat scoreboard)")
+    p.set_defaults(func=cmd_roast)
 
     p = sub.add_parser("coffee", help="Display Coffee Protocol art")
     p.set_defaults(func=cmd_coffee)
